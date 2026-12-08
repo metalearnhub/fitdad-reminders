@@ -1,0 +1,38 @@
+family: {"code": "GZOXQF", "name": "CI health test", "secret": "397caeb2fe1560cdcd84507e90cb796ff64914f2917a96951c6a61efe8fd7d66", "family_id": "57a7e14b-ef10-47d3-84bb-679d44adb446"}
+{"ok": 2}
+== 1) background sync builds the medicine plan
+   30000 💊 Ayi · Amoxicillin 5 ml | in +1.8 min 
+   30001 Not confirmed yet: 💊 Ayi · Amoxicillin 5 ml | in +11.8 min | follow
+   30002 💊 Ayi · Amoxicillin 5 ml | in +361.8 min 
+   30003 Not confirmed yet: 💊 Ayi · Amoxicillin 5 ml | in +371.8 min | follow
+   30004 💊 Ayi · Amoxicillin 5 ml | in +721.8 min 
+   30005 Not confirmed yet: 💊 Ayi · Amoxicillin 5 ml | in +731.8 min | follow
+   30006 💊 Ayi · Amoxicillin 5 ml | in +1081.8 min 
+   30007 Not confirmed yet: 💊 Ayi · Amoxicillin 5 ml | in +1091.8 min | follow
+   30008 💊 Ayi · Amoxicillin 5 ml | in +1441.8 min 
+   30009 Not confirmed yet: 💊 Ayi · Amoxicillin 5 ml | in +1451.8 min | follow
+   30010 💊 Ayi · Amoxicillin 5 ml | in +1801.8 min 
+   30011 Not confirmed yet: 💊 Ayi · Amoxicillin 5 ml | in +1811.8 min | follow
+== 2) fire the reminder now (nothing given yet) -> expect a notification
+      NotificationRecord(0x0d2191de: pkg=com.dijaedadula.fitdad user=UserHandle{0} id=30000 tag=null importance=5 key=0|com.dijaedadula.fitdad|30000|null|10192: Notification(channel=upkeep-meds-v1 shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x10 color=0xfff59e0b category=reminder actions=2 vis=PRIVATE))
+                  android.title=String (💊 Ayi · Amoxicillin 5 ml)
+== 3) Mommy gives it on her phone; Daddy's follow-up fires -> expect NO notification, plan moves +6 h
+{"ok": 1}  before: id=30000 
+  after Mommy's dose (expect none left — the follow-up stays quiet and the shown one clears): 
+   30000 💊 Ayi · Amoxicillin 5 ml | in +359.8 min 
+   30001 Not confirmed yet: 💊 Ayi · Amoxicillin 5 ml | in +369.8 min | follow
+   30002 💊 Ayi · Amoxicillin 5 ml | in +719.8 min 
+   30003 Not confirmed yet: 💊 Ayi · Amoxicillin 5 ml | in +729.8 min | follow
+   30004 💊 Ayi · Amoxicillin 5 ml | in +1079.8 min 
+   30005 Not confirmed yet: 💊 Ayi · Amoxicillin 5 ml | in +1089.8 min | follow
+   30006 💊 Ayi · Amoxicillin 5 ml | in +1439.8 min 
+   30007 Not confirmed yet: 💊 Ayi · Amoxicillin 5 ml | in +1449.8 min | follow
+   30008 💊 Ayi · Amoxicillin 5 ml | in +1799.8 min 
+   30009 Not confirmed yet: 💊 Ayi · Amoxicillin 5 ml | in +1809.8 min | follow
+   30010 💊 Ayi · Amoxicillin 5 ml | in +2159.8 min 
+   30011 Not confirmed yet: 💊 Ayi · Amoxicillin 5 ml | in +2169.8 min | follow
+== 4) Given ✓ from a notification on this phone -> dose saved to the server
+   dose by Mommy · Amoxicillin 5 ml
+   dose by Daddy · Amoxicillin 5 ml
+  log: 12-08 09:07:25.619  4649  5018 I UpkeepGate: normal ring mode — notification sound plays
+family code to clean up: GZOXQF

@@ -21,7 +21,7 @@ public class NotifActionReceiver extends BroadcastReceiver {
     /** Buttons that can be completed without opening the app. */
     static boolean handlesInPlace(String actionId) {
         switch (actionId) {
-            case "done": case "drank": case "snooze": case "endwork": case "pause": case "dayoff": case "later": return true;
+            case "done": case "drank": case "snooze": case "endwork": case "pause": case "dayoff": case "later": case "given": return true;
             default: return false;
         }
     }
@@ -32,6 +32,7 @@ public class NotifActionReceiver extends BroadcastReceiver {
         String action = intent.getStringExtra("action");
         String kind = intent.getStringExtra("kind");
         if (action == null || kind == null) return;
+        if ("med".equals(kind)) { medAction(ctx, intent, id, action); return; }
         String msg = null;
         try {
             switch (action) {
@@ -104,5 +105,33 @@ public class NotifActionReceiver extends BroadcastReceiver {
         JSONObject ev = new JSONObject(); ev.put("t", now); ev.put("k", "dayoff"); ev.put("src", "notif");
         r.getJSONArray("log").put(ev);
         FitDadWidget.save(ctx, root);
+    }
+
+    /** Medicine buttons: "Given ✓" saves the dose for the whole family (both phones); "Snooze 10 min". */
+    private void medAction(Context ctx, Intent intent, int id, String action) {
+        final PendingResult pr = goAsync();
+        final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        new Thread(() -> {
+            String msg = null;
+            try {
+                JSONObject it = new JSONObject(intent.getStringExtra("item"));
+                if ("given".equals(action)) msg = HealthSync.giveFromNotification(ctx, it);
+                else if ("snooze".equals(action)) {
+                    JSONObject s = new JSONObject(it.toString());
+                    s.put("id", HealthSync.SNOOZE_MIN + (int) (Math.random() * 999));
+                    s.put("at", System.currentTimeMillis() + 10 * 60000L);
+                    s.put("follow", false); s.put("snooze", true);
+                    JSONArray a = new JSONArray(); a.put(s);
+                    ReminderGate.addItems(ctx, a);
+                    msg = "Snoozed 10 min";
+                }
+            } catch (Exception e) { msg = "Couldn't save — open Upkeep"; }
+            if (id >= 0) {
+                NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+                nm.cancel(id); nm.cancel(id % 2 == 1 ? id - 1 : id + 1);
+            }
+            final String m = msg;
+            main.post(() -> { if (m != null) Toast.makeText(ctx.getApplicationContext(), m, Toast.LENGTH_SHORT).show(); pr.finish(); });
+        }).start();
     }
 }

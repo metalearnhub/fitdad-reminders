@@ -13,6 +13,39 @@ window.UpkeepHelp = (function () {
       'The chip shows <b>On pace</b>, <b>Ahead</b> or <b>Behind · no rush</b>. Being behind never makes reminders come faster.',
       'From a notification: <b>Drank a glass</b> logs it without opening the app; <b>Snooze 10 min</b> waits.',
     ]) + '<p class="small muted">See also: <a data-help="kidney">kidney-safe pace</a> · <a data-help="late">logged late?</a></p>' },
+    hfamily: { icon: '👪', title: 'Family Health — sharing', body: li([
+      'One parent taps <b>Create family</b> and sets a PIN. The other phone taps <b>Join family</b> with the family code and PIN.',
+      'Both phones then see the same temperatures, medicines, doses and visits — each entry shows who logged it.',
+      'Changes sync within seconds while the app is open, and about every 15 minutes in the background.',
+      'Offline? Entries are kept and sent when you\'re back online.',
+    ]) + '<p class="small muted">Records are stored privately online; only phones with your code + PIN can open them.</p>' },
+    htemp: { icon: '🌡️', title: 'Temperature', body: li([
+      'Tap <b>🌡️ Temperature</b>, pick who, set the reading with − / + and save.',
+      'From your fever level (default 37.5 °C, change it in Health settings) Upkeep asks if you gave medicine and can remind you to <b>recheck</b> in 30 min, 1 h or 2 h.',
+      'The chart shows the last 3 days; the dashed line is your fever level.',
+    ]) + '<p class="small muted">Very high fever (39.5 °C and up), a baby under 3 months with fever, or anyone who seems very unwell — call your doctor.</p>' },
+    hprn: { icon: '🕘', title: 'As-needed medicines', body: li([
+      'For medicines like paracetamol for fever: no reminders, but Upkeep shows <b>when it was last given</b> and when the next dose is OK.',
+      'Set the minimum hours between doses and the max per 24 h from the <b>label or your doctor</b>. Upkeep warns before you give it sooner or more often.',
+      'Upkeep never suggests a dose — you enter what the doctor or label says.',
+    ]) },
+    hmeds: { icon: '💊', title: 'Today\'s medicines', body: li([
+      'Every scheduled dose for today: ✓ given (time and who), due, missed or later.',
+      'Tap <b>Given ✓</b> here or on the notification. The reminder clears on <b>both phones</b>.',
+      '<b>Every N hours</b> medicines (like a nebulizer every 6 h) count from the last dose actually given.',
+      'Nebulizer with several nebules? You pick which one each time.',
+    ]) },
+    hmedlist: { icon: '📋', title: 'Medicines', body: li([
+      '<b>As needed</b> — fever or pain medicine. <b>Every N hours</b> — antibiotics, nebulizer. <b>Set times</b> — daily meds and vitamins.',
+      'Add how many days the course runs; reminders stop when it ends, or tap <b>Stop this medicine</b>.',
+      'Each phone can mute reminders for a medicine (Remind on this phone).',
+    ]) },
+    hvisit: { icon: '🩺', title: 'Doctor visits & prescriptions', body: li([
+      'Log the doctor, clinic or hospital, reason, diagnosis, costs and follow-up date.',
+      'Add a photo of the prescription, then tap <b>🔎 Scan prescription</b>. The phone reads the text (offline, nothing is sent) and lists the medicines it finds for you to fix and confirm.',
+      'Printed prescriptions scan well; most handwriting can\'t be read — type or fix those lines in the list.',
+      'Spending is totaled per month and year (visits + medicine you bought).',
+    ]) },
     coffee: { icon: '☕', title: 'Coffee', body:
       '<p>Yes — coffee counts. For regular coffee drinkers, studies find brewed coffee hydrates about as well as water.</p>' + li([
       'Tap <b>☕</b> on the water card for each mug. Its full size counts toward your water goal and the kidney-safe pace.',
@@ -121,6 +154,11 @@ window.UpkeepHelp = (function () {
 
   // ---------- What's new (newest first; bump v for each release worth telling) ----------
   const WHATS_NEW = [
+    { v: 5, items: [
+      ['🩺', 'Family Health', 'Temperatures, medicines, nebulizer, vitamins and doctor visits — shared between Mommy\'s and Daddy\'s phones.', 'hfamily'],
+      ['💊', 'Medicine reminders for both phones', 'Tap Given ✓ on either phone and the reminder clears on both.', 'hmeds'],
+      ['🔎', 'Scan prescriptions', 'Snap the prescription; fix and confirm the medicines it finds.', 'hvisit'],
+    ] },
     { v: 4, items: [
       ['☕', 'Coffee counts', 'Tap ☕ for a mug — it adds to your water and tracks caffeine.', 'coffee'],
     ] },

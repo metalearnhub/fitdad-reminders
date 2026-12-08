@@ -39,7 +39,7 @@
 
   // ---------- Defaults ----------
   const DEFAULTS = {
-    features: { water: true, stand: true, car: true }, // which parts of Upkeep are on
+    features: { water: true, stand: true, car: true, family: true }, // which parts of Upkeep are on
     standEvery: 30,       // minutes
     waterEvery: 60,       // minutes (used when waterMode = 'fixed')
     waterMode: 'auto',    // 'auto' = spread remaining glasses from now until bedtime; 'fixed' = every N minutes
@@ -60,9 +60,10 @@
   };
 
   let settings = { ...DEFAULTS };
-  const feats = () => ({ water: true, stand: true, car: true, ...(settings.features || {}) });
+  const feats = () => ({ water: true, stand: true, car: true, family: true, ...(settings.features || {}) });
   const extraData = { car: null }; // other modules' data (car care), saved alongside
   let Car = null;
+  let Health = null;
   let days = {}; // { 'YYYY-MM-DD': { status, startedAt, pausedAt, pausedMs, water, stands } }
 
   // ---------- Utils ----------
@@ -177,10 +178,10 @@
       // Every notification tap/button is queued natively (MainActivity), so it survives a cold start
       LN.addListener('localNotificationActionPerformed', () => serial(drainActions));
       // A notification button or the widget saved something while the app is open → reload now
-      Widget.addListener('dataChanged', () => serial(async () => { await load(); render(); await reschedule(); }));
+      Widget.addListener('dataChanged', () => serial(async () => { await load(); render(); await reschedule(); if (Health) await Health.reload(); }));
 
       if (AppPlugin) {
-        AppPlugin.addListener('resume', () => serial(async () => { await load(); autoEndIfNeeded(); render(); await reschedule(); await drainActions(); }));
+        AppPlugin.addListener('resume', () => serial(async () => { await load(); autoEndIfNeeded(); render(); await reschedule(); await drainActions(); if (Health) await Health.reload(); }));
         try { const info = await AppPlugin.getInfo(); if (info && /\.beta$/.test(info.id)) document.body.classList.add('is-beta'); } catch (_) { }
         AppPlugin.addListener('appUrlOpen', (e) => serial(() => handleDeepLink(e && e.url)));
         try { const l = await AppPlugin.getLaunchUrl(); if (l && l.url) setTimeout(() => serial(() => handleDeepLink(l.url)), 300); } catch (_) { }
@@ -322,10 +323,10 @@
   function applyFeatures() {
     const F = feats();
     const b = document.body.classList;
-    b.toggle('no-water', !F.water); b.toggle('no-stand', !F.stand); b.toggle('no-car', !F.car);
+    b.toggle('no-water', !F.water); b.toggle('no-stand', !F.stand); b.toggle('no-car', !F.car); b.toggle('no-family', !F.family);
     b.toggle('one-half', F.water !== F.stand);
     b.toggle('no-health', !F.water && !F.stand);
-    const tabOn = { today: true, stats: F.water || F.stand, car: F.car, settings: true };
+    const tabOn = { today: true, health: F.family, stats: F.water || F.stand, car: F.car, settings: true };
     document.querySelectorAll('.tab').forEach((t) => { t.hidden = !tabOn[t.dataset.view]; });
     const active = document.querySelector('.tab.active');
     if (active && active.hidden) showTab('today');
@@ -337,6 +338,7 @@
     const F = feats();
     if (F.water || F.stand) { el.hidden = true; return; }
     el.hidden = false;
+    if (!F.car && F.family) { el.innerHTML = '<h2>🩺 Family Health</h2><p class="muted">Temperatures, medicines and doctor visits for the whole family.</p><button class="btn primary full" id="tcHealth">Open Health</button>'; $('tcHealth').onclick = () => showTab('health'); return; }
     if (!F.car) { el.innerHTML = '<h2>Nothing turned on</h2><p class="muted">Turn on Water, Stand-ups or Car in Settings → Features.</p><button class="btn primary full" id="tcSettings">Open Settings</button>'; $('tcSettings').onclick = () => showTab('settings'); return; }
     const cs = Car && Car.summary();
     el.innerHTML = cs
@@ -356,6 +358,7 @@
     document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + name));
     if (name === 'stats') renderStats();
     if (name === 'car' && Car) Car.render();
+    if (Health) { if (name === 'health') Health.show(); else Health.hide(); }
     if (name === 'today') render();
     if (name === 'settings') renderSettings();
   }
@@ -394,6 +397,8 @@
     const a = ev.actionId;
     const k = kind === 'check' ? 'water' : kind;
 
+    // Family health notifications that open the app (nebulizer pick, recheck temperature, a tap)
+    if (k === 'med' || k === 'temp') { if (Health) Health.handleAction(a, n.extra || {}); return; }
     // Car care notifications
     if (k === 'car' || k === 'carodo') {
       if (Car && Car.handleAction(a, n.extra || {}) === 'snooze') await snoozeCar(n);
@@ -948,7 +953,7 @@
     $('s-nudgeRepeat').value = settings.nudgeRepeat;
     $('s-nudgeMax').value = settings.nudgeMax;
     $('s-checkTime').value = settings.checkTime;
-    const F = feats(); ['water', 'stand', 'car'].forEach((k) => { $('f-' + k).checked = F[k]; });
+    const F = feats(); ['water', 'stand', 'car', 'family'].forEach((k) => { $('f-' + k).checked = F[k]; });
     $('s-ringSilent').checked = settings.ringOnSilent !== false;
     followDraft = { f: settings.followUp, r: settings.followUpRepeats };
     renderFollow();
@@ -1170,14 +1175,15 @@
     $('bedEdit').onclick = openBedSheet;
     $('s-ringSilent').onchange = async () => { settings.ringOnSilent = $('s-ringSilent').checked; await save(); toast(settings.ringOnSilent ? 'Stand-ups & water ring on Silent (not during Do Not Disturb)' : 'Reminders follow your Silent mode'); };
     // Feature toggles save and apply immediately
-    ['water', 'stand', 'car'].forEach((k) => {
+    ['water', 'stand', 'car', 'family'].forEach((k) => {
       $('f-' + k).onchange = async () => {
         settings.features = { ...feats(), [k]: $('f-' + k).checked };
         if (k === 'stand' && !settings.features.stand && ['active', 'paused'].includes(today().status)) {
           const t = today(); closeSegment(t, Date.now()); t.status = 'ended'; t.pausedAt = null; logEvent(t, 'endwork', 'app');
         }
         await save(); render(); applyFeatures(); await reschedule();
-        toast(`${{ water: 'Water', stand: 'Stand-ups', car: 'Car' }[k]} ${settings.features[k] ? 'on' : 'off'}`);
+        if (k === 'family' && isNative) Widget.healthSchedule({}).catch(() => {});
+        toast(`${{ water: 'Water', stand: 'Stand-ups', car: 'Car', family: 'Family health' }[k]} ${settings.features[k] ? 'on' : 'off'}`);
       };
     });
     ['s-waterGoal', 's-glass', 's-waterEvery'].forEach((id) => { $(id).oninput = renderWaterPlanner; });
@@ -1439,6 +1445,12 @@
     await load();
     autoEndIfNeeded();
     render();
+    if (window.UpkeepHealth) {
+      Health = window.UpkeepHealth({ $, toast, fmtTime, showSheet, closeSheet, showTab,
+        help: (k) => (window.UpkeepHelp ? window.UpkeepHelp.btn(k) : ''),
+        native: isNative ? { prefs: Prefs, healthSchedule: () => Widget.healthSchedule({}), scheduleExtra: (o) => Widget.scheduleExtra(o), ocr: (o) => Widget.ocr(o) } : null });
+      Health.init();
+    }
     if (window.UpkeepHelp) {
       const hasData = Object.values(days).some((r) => (r.log && r.log.length) || r.startedAt) || !!(extraData.car && extraData.car.cars && extraData.car.cars.length);
       window.UpkeepHelp.init({ get: () => ({ seenTour: settings.seenTour, seenNews: settings.seenNews, hasData }),

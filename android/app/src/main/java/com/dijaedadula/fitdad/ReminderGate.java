@@ -48,6 +48,8 @@ public class ReminderGate extends BroadcastReceiver {
             if (next.has(id)) continue;
             int n = Integer.parseInt(id);
             JSONObject o = old.optJSONObject(id);
+            // medicine reminders (30000–39999) belong to HealthSync, not to the wellness plan
+            if (n >= HealthSync.MED_MIN && n < HealthSync.SNOOZE_MAX && o != null) { next.put(id, o); continue; }
             // keep one-off reminders (snooze 5000–5999, test 9000–9999, car snooze 21000–21999) that are still ahead
             boolean oneOff = (n >= 5000 && n < 6000) || (n >= 9000 && n < 10000) || (n >= 21000 && n < 22000);
             if (oneOff && o != null && o.optLong("at") > now) { next.put(id, o); continue; }
@@ -56,6 +58,21 @@ public class ReminderGate extends BroadcastReceiver {
         saveItems(ctx, next);
         armAll(ctx, next);
         FitDadWidget.updateAll(ctx);   // widget countdown follows the new plan
+    }
+
+    /** Replace every reminder whose id is in [min, max) — used by HealthSync for medicines. */
+    static synchronized void replaceRange(Context ctx, int min, int max, JSONArray items) throws Exception {
+        JSONObject all = loadItems(ctx);
+        JSONObject fresh = new JSONObject();
+        for (int i = 0; i < items.length(); i++) { JSONObject it = items.getJSONObject(i); fresh.put(String.valueOf(it.getInt("id")), it); }
+        JSONArray ids = all.names();
+        if (ids != null) for (int i = 0; i < ids.length(); i++) {
+            String id = ids.getString(i); int n = Integer.parseInt(id);
+            if (n >= min && n < max && !fresh.has(id)) { cancelAlarm(ctx, n); all.remove(id); }
+        }
+        JSONArray nids = fresh.names();
+        if (nids != null) for (int i = 0; i < nids.length(); i++) { JSONObject it = fresh.getJSONObject(nids.getString(i)); all.put(nids.getString(i), it); arm(ctx, it); }
+        saveItems(ctx, all);
     }
 
     /** Add (or replace) a few one-off reminders, e.g. a snooze or a test. */
@@ -254,6 +271,7 @@ public class ReminderGate extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(a) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)
                 || "android.intent.action.QUICKBOOT_POWERON".equals(a)) {
             rearm(ctx);
+            HealthSync.armPeriodic(ctx);
             return;
         }
         if (!a.startsWith(ACTION_FIRE)) return;
@@ -264,6 +282,24 @@ public class ReminderGate extends BroadcastReceiver {
         all.remove(String.valueOf(id));
         saveItems(ctx, all);
         try { FitDadWidget.updateAll(ctx); } catch (Exception ignored) { } // countdown moves on to the next one
+        if ("med".equals(it.optString("kind"))) {
+            // medicine: ask the server first (the other parent may have given it already) — off the main thread
+            final PendingResult pr = goAsync();
+            final JSONObject item = it;
+            new Thread(() -> {
+                boolean handed = false;
+                try {
+                    JSONObject root = FitDadWidget.load(ctx);
+                    if (stillNeeded(ctx, root, item) && HealthSync.medStillNeeded(ctx, item)) {
+                        show(ctx, root, item);
+                        ringThroughSilent(ctx, root, item, pr);
+                        handed = true;
+                    }
+                } catch (Exception ignored) {
+                } finally { if (!handed) pr.finish(); }
+            }).start();
+            return;
+        }
         try {
             JSONObject root = FitDadWidget.load(ctx);
             if (!stillNeeded(ctx, root, it)) return;
@@ -294,7 +330,7 @@ public class ReminderGate extends BroadcastReceiver {
             if (mode == android.media.AudioManager.RINGER_MODE_NORMAL) { android.util.Log.i("UpkeepGate", "normal ring mode — notification sound plays"); return; }
             String kind = it.optString("kind");
             // only stand-ups, water and the test alarm — car/check-in reminders never ring through Silent
-            if (!"stand".equals(kind) && !"water".equals(kind) && !"test".equals(kind)) { android.util.Log.i("UpkeepGate", "no silent ring for " + kind); return; }
+            if (!"stand".equals(kind) && !"water".equals(kind) && !"test".equals(kind) && !"med".equals(kind)) { android.util.Log.i("UpkeepGate", "no silent ring for " + kind); return; }
             // never a sound without a visible notification (blocked app/channel, or the system hid it)
             if (!visible(ctx, it)) { android.util.Log.i("UpkeepGate", "notification not visible — staying quiet"); return; }
             int raw = ("water".equals(kind) || "check".equals(kind)) ? R.raw.fitdad_water : R.raw.fitdad_alarm;
@@ -360,6 +396,7 @@ public class ReminderGate extends BroadcastReceiver {
             if (("water".equals(kind) || "check".equals(kind)) && !feats.optBoolean("water", true)) return false;
             if (("stand".equals(kind) || "nudge".equals(kind)) && !feats.optBoolean("stand", true)) return false;
             if (kind.startsWith("car") && !feats.optBoolean("car", true)) return false;
+            if (("med".equals(kind) || "temp".equals(kind)) && !feats.optBoolean("family", true)) return false;
         }
         JSONObject r = FitDadWidget.today(root);
         String status = r.optString("status", "idle");
@@ -416,7 +453,8 @@ public class ReminderGate extends BroadcastReceiver {
                 .setAction(NotifActionReceiver.ACTION + "." + it.optInt("id") + "." + actionId)
                 .putExtra("id", it.optInt("id"))
                 .putExtra("action", actionId)
-                .putExtra("kind", it.optString("kind"));
+                .putExtra("kind", it.optString("kind"))
+                .putExtra("item", it.toString());
         return PendingIntent.getBroadcast(ctx, req, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
@@ -451,7 +489,9 @@ public class ReminderGate extends BroadcastReceiver {
     static final long[] VIB_WATER = { 0, DOT, IN, DOT, IN, DASH, GAP, DOT, IN, DOT, IN, DASH, GAP, DOT, IN, DOT, IN, DASH };
     //  stand-up: . .   . .   . . —
     static final long[] VIB_STAND = { 0, DOT, IN, DOT, GAP, DOT, IN, DOT, GAP, DOT, IN, DOT, IN, DASH };
-    static long[] vibFor(String kind) { return ("water".equals(kind) || "check".equals(kind)) ? VIB_WATER : VIB_STAND; }
+    //  medicine: —  —  —
+    static final long[] VIB_MED = { 0, DASH, GAP, DASH, GAP, DASH };
+    static long[] vibFor(String kind) { return "med".equals(kind) ? VIB_MED : ("water".equals(kind) || "check".equals(kind)) ? VIB_WATER : VIB_STAND; }
 
     // Items say "fitdad-alarm" / "fitdad-water"; the real channels carry the vibration patterns.
     // (Android locks a channel's vibration once created, hence new ids; the old channels are removed.)
@@ -460,6 +500,7 @@ public class ReminderGate extends BroadcastReceiver {
         { "fitdad-alarm", "upkeep-stand-v2", "Stand-up & nudges", "fitdad_alarm", VIB_STAND },
         { "fitdad-water", "upkeep-water-v2", "Water reminders", "fitdad_water", VIB_WATER },
         { "upkeep-car", "upkeep-car", "Car care", null, null },
+        { "upkeep-meds", "upkeep-meds-v1", "Medicines", "fitdad_alarm", VIB_MED },
     };
     static final String[] OLD_CHANNELS = { "fitdad-alarm", "fitdad-water" };
 
@@ -533,12 +574,14 @@ public class ReminderGate extends BroadcastReceiver {
             case "NUDGE": actions = new String[][] { { "start", "Start now" }, { "later", "Later" }, { "dayoff", "Day off" } }; break;
             case "CAR": actions = new String[][] { { "done", "Done — log it" }, { "snooze", "Remind tomorrow" } }; break;
             case "CARODO": actions = new String[][] { { "update", "Update km" } }; break;
+            case "MED": actions = new String[][] { { "given", "Given ✓" }, { "snooze", "Snooze 10 min" } }; break;
             default: actions = new String[0][];
         }
         for (int k = 0; k < actions.length; k++) {
             String act = actions[k][0];
             // wellness buttons are saved in place (app stays closed); car "log it" / "update km" need the app's form
             boolean inPlace = NotifActionReceiver.handlesInPlace(act) && !it.optString("kind").startsWith("car");
+            if ("given".equals(act) && medNeedsPick(ctx, it)) inPlace = false;   // nebulizer with several nebules → pick in the app
             b.addAction(0, actions[k][1], inPlace ? inPlaceAction(ctx, it, act, id * 10 + k + 1) : openWith(ctx, it, act, id * 10 + k + 1));
         }
 
@@ -548,7 +591,16 @@ public class ReminderGate extends BroadcastReceiver {
         nm.notify(id, b.build());
     }
 
+    static boolean medNeedsPick(Context ctx, JSONObject it) {
+        try {
+            JSONObject c = HealthSync.load(ctx);
+            JSONObject m = c.getJSONObject("rows").getJSONObject(it.getJSONObject("extra").getString("medId")).getJSONObject("data");
+            JSONArray ch = m.optJSONArray("choices");
+            return ch != null && ch.length() > 1;
+        } catch (Exception e) { return false; }
+    }
     private static void clearSameKind(NotificationManager nm, String kind, int keep) {
+        if ("med".equals(kind)) { if (keep >= 0) nm.cancel(keep % 2 == 1 ? keep - 1 : keep + 1); return; }  // main ↔ its follow-up
         int[][] ranges;
         if ("stand".equals(kind)) ranges = new int[][] { { 1000, 1100 }, { 5000, 5500 }, { 10000, 10300 } };
         else if ("water".equals(kind) || "check".equals(kind)) ranges = new int[][] { { 2000, 2100 }, { 4000, 4001 }, { 5500, 6000 }, { 10300, 10600 } };

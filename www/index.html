@@ -90,6 +90,7 @@
         <label class="toggle"><span>💧 Water<small>Glasses, water plan and reminders</small></span><input type="checkbox" id="f-water" /><i></i></label>
         <label class="toggle"><span>🧍 Stand-ups<small>Work sessions, stand-up reminders, morning nudge</small></span><input type="checkbox" id="f-stand" /><i></i></label>
         <label class="toggle"><span>🚗 Car<small>Maintenance, fuel efficiency, Car tab</small></span><input type="checkbox" id="f-car" /><i></i></label>
+        <label class="toggle"><span>🩺 Family health<small>Temperatures, medicines, nebulizer, doctor visits — shared with your family's phones</small></span><input type="checkbox" id="f-family" /><i></i></label>
       </div>
 
       <div class="card w-only">
@@ -198,6 +199,11 @@
       <div class="card"><h2>This week</h2><div id="statWeek"></div></div>
     </section>
 
+    <!-- FAMILY HEALTH -->
+    <section class="view" id="view-health">
+      <div id="healthRoot"></div>
+    </section>
+
     <!-- CAR -->
     <section class="view" id="view-car">
       <div id="carRoot"></div>
@@ -213,6 +219,7 @@
 
   <nav class="tabs">
     <button class="tab active" data-view="today">Today</button>
+    <button class="tab" data-view="health">Health</button>
     <button class="tab" data-view="stats">Stats</button>
     <button class="tab" data-view="car">Car</button>
     <button class="tab" data-view="settings">Settings</button>
@@ -225,6 +232,7 @@
   <script src="apvspecs.js"></script>
   <script src="car.js"></script>
   <script src="help.js"></script>
+  <script src="health.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

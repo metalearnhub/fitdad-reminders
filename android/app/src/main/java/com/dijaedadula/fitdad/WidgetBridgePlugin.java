@@ -65,6 +65,52 @@ public class WidgetBridgePlugin extends Plugin {
         } catch (Exception e) { call.reject("schedule failed: " + e.getMessage()); }
     }
 
+    /** Family Health: read the text of a prescription photo on the phone (Google ML Kit, offline). Returns lines in reading order. */
+    @PluginMethod
+    public void ocr(PluginCall call) {
+        try {
+            byte[] bytes = android.util.Base64.decode(call.getString("b64", ""), android.util.Base64.DEFAULT);
+            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+            if (bmp == null) { call.reject("not an image"); return; }
+            com.google.mlkit.vision.common.InputImage img = com.google.mlkit.vision.common.InputImage.fromBitmap(bmp, 0);
+            com.google.mlkit.vision.text.TextRecognizer rec = com.google.mlkit.vision.text.TextRecognition.getClient(
+                    com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS);
+            rec.process(img).addOnSuccessListener(t -> {
+                java.util.List<com.google.mlkit.vision.text.Text.Line> all = new java.util.ArrayList<>();
+                for (com.google.mlkit.vision.text.Text.TextBlock b : t.getTextBlocks()) all.addAll(b.getLines());
+                all.sort((a1, b1) -> {
+                    android.graphics.Rect ra = a1.getBoundingBox(), rb = b1.getBoundingBox();
+                    if (ra == null || rb == null) return 0;
+                    int dy = ra.centerY() - rb.centerY();
+                    return Math.abs(dy) > Math.max(ra.height(), rb.height()) / 2 ? dy : ra.left - rb.left;
+                });
+                JSArray lines = new JSArray();
+                for (com.google.mlkit.vision.text.Text.Line l : all) {
+                    JSObject o = new JSObject(); android.graphics.Rect r = l.getBoundingBox();
+                    o.put("text", l.getText()); o.put("top", r == null ? 0 : r.top); o.put("left", r == null ? 0 : r.left); o.put("h", r == null ? 0 : r.height());
+                    lines.put(o);
+                }
+                JSObject res = new JSObject(); res.put("text", t.getText()); res.put("lines", lines);
+                call.resolve(res);
+                rec.close();
+            }).addOnFailureListener(e -> { call.reject("could not read: " + e.getMessage()); rec.close(); });
+        } catch (Exception e) { call.reject("could not read: " + e.getMessage()); }
+    }
+
+    /** Family Health: rebuild this phone's medicine reminders from the synced cache (and keep background sync armed). */
+    @PluginMethod
+    public void healthSchedule(PluginCall call) {
+        HealthSync.schedule(getContext());
+        HealthSync.armPeriodic(getContext());
+        call.resolve(new JSObject());
+    }
+
+    /** Family Health: pull from the server natively (used when the app's own fetch can't run). */
+    @PluginMethod
+    public void healthSyncNow(PluginCall call) {
+        new Thread(() -> { HealthSync.syncAndSchedule(getContext()); call.resolve(new JSObject()); }).start();
+    }
+
     @PluginMethod
     public void clearDelivered(PluginCall call) {
         ReminderGate.clearDelivered(getContext(), call.getString("kind", ""));

@@ -21,6 +21,7 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         cancelLegacyAlarms();
         ReminderGate.safeChannel(this, "fitdad-alarm");   // make sure the reminder channels (with their vibration patterns) exist
+        HealthSync.armPeriodic(this);                     // family health: background sync for medicine reminders
     }
 
     @Override

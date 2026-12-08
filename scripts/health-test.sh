@@ -55,8 +55,9 @@ echo "== 3) Mommy gives it on her phone; Daddy's follow-up fires -> expect NO no
 adb shell cmd notification cancel_all >/dev/null 2>&1 || true
 DOSE=$(python3 -c 'import uuid;print(uuid.uuid4())'); T=$(python3 -c 'import time;print(int(time.time()*1000))')
 rpc hx_push "{\"p_secret\":\"$SECRET\",\"p_ops\":[{\"id\":\"$DOSE\",\"kind\":\"dose\",\"data\":{\"memberId\":\"$MEM\",\"medId\":\"$MED\",\"medName\":\"Amoxicillin\",\"amount\":\"5\",\"unit\":\"ml\",\"t\":$T,\"status\":\"given\"},\"by\":\"Mommy\"}]}" | tee -a $R; echo
+echo "  before: $(adb shell dumpsys notification --noredact | grep -oE 'pkg=com.dijaedadula.fitdad[^ ]* user=[^ ]* id=300[0-9]+' | grep -oE 'id=[0-9]+' | tr '\n' ' ')" | tee -a $R
 adb shell am broadcast -n $P/.ReminderGate -a com.dijaedadula.fitdad.REMINDER_FIRE.30001 --ei id 30001 >/dev/null; sleep 12
-N=$(adb shell dumpsys notification --noredact | grep -c "pkg=com.dijaedadula.fitdad.*id=3000"); echo "  notifications shown: $N (expect 0)" | tee -a $R
+echo "  after Mommy's dose (expect none left — the follow-up stays quiet and the shown one clears): $(adb shell dumpsys notification --noredact | grep -oE 'pkg=com.dijaedadula.fitdad[^ ]* user=[^ ]* id=300[0-9]+' | grep -oE 'id=[0-9]+' | tr '\n' ' ')" | tee -a $R
 sched | tee -a $R
 echo "== 4) Given ✓ from a notification on this phone -> dose saved to the server" | tee -a $R
 ITEM="{\"id\":30000,\"kind\":\"med\",\"type\":\"MED\",\"title\":\"Test\",\"extra\":{\"medId\":\"$MED\",\"memberId\":\"$MEM\",\"dueAt\":$T}}"

@@ -292,6 +292,7 @@ public class ReminderGate extends BroadcastReceiver {
                     JSONObject root = FitDadWidget.load(ctx);
                     if (stillNeeded(ctx, root, item) && HealthSync.medStillNeeded(ctx, item)) {
                         show(ctx, root, item);
+                        HealthSync.markShown(ctx, item);
                         ringThroughSilent(ctx, root, item, pr);
                         handed = true;
                     }

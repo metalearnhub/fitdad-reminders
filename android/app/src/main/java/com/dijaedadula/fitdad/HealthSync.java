@@ -189,10 +189,42 @@ public class HealthSync extends BroadcastReceiver {
     }
     static String fmtTime(long t) { return new java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(new java.util.Date(t)); }
 
+    // ---------- notifications in the shade: clear them once anyone gives the dose ----------
+    static void markShown(Context ctx, JSONObject it) {
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(ReminderGate.STORE, Context.MODE_PRIVATE);
+            JSONObject m = new JSONObject(sp.getString("med_shown", "{}"));
+            JSONObject e = it.optJSONObject("extra");
+            m.put(String.valueOf(it.optInt("id")), new JSONObject().put("medId", e.optString("medId")).put("dueAt", e.optLong("dueAt")).put("at", System.currentTimeMillis()));
+            sp.edit().putString("med_shown", m.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+    static void clearAnswered(Context ctx, JSONObject c) {
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(ReminderGate.STORE, Context.MODE_PRIVATE);
+            JSONObject m = new JSONObject(sp.getString("med_shown", "{}"));
+            android.app.NotificationManager nm = (android.app.NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            JSONArray ids = m.names(); if (ids == null) return;
+            long now = System.currentTimeMillis();
+            for (int i = 0; i < ids.length(); i++) {
+                String id = ids.getString(i); JSONObject e = m.getJSONObject(id);
+                JSONObject mr = c.optJSONObject("rows") != null ? c.getJSONObject("rows").optJSONObject(e.optString("medId")) : null;
+                JSONObject md = mr == null ? null : mr.optJSONObject("data");
+                long window = md != null && "every".equals(md.optString("type")) ? Math.round(md.optDouble("everyH", 6) * H / 2) : 2 * H;
+                boolean gone = mr == null || mr.optBoolean("deleted", false) || (md != null && md.optBoolean("stopped", false));
+                if (gone || lastGiven(c, e.optString("medId")) >= e.optLong("dueAt") - window || now - e.optLong("at") > DAY) {
+                    int n = Integer.parseInt(id); nm.cancel(n); nm.cancel(n % 2 == 1 ? n - 1 : n + 1); m.remove(id);
+                }
+            }
+            sp.edit().putString("med_shown", m.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
     /** Rebuild this phone's medicine reminders from the cache. */
     static synchronized void schedule(Context ctx) {
         try {
             JSONObject c = load(ctx);
+            clearAnswered(ctx, c);
             JSONArray items = new JSONArray();
             JSONObject off = c.optJSONObject("remindOff");     // medicines muted on this phone
             boolean on = secret(c) != null && c.optBoolean("remind", true);
